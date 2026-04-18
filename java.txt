@@ -1,0 +1,152 @@
+import java.util.*;
+import java.util.regex.*;
+
+public class DESolverCLI {
+
+    static class Complex {
+        double re, im;
+
+        Complex(double r, double i) {
+            re = r;
+            im = i;
+        }
+
+        Complex add(Complex c) {
+            return new Complex(re + c.re, im + c.im);
+        }
+
+        Complex sub(Complex c) {
+            return new Complex(re - c.re, im - c.im);
+        }
+
+        Complex mul(Complex c) {
+            return new Complex(re * c.re - im * c.im, re * c.im + im * c.re);
+        }
+
+        Complex div(Complex c) {
+            double d = c.re * c.re + c.im * c.im;
+            if (d == 0) d = 1e-10;
+            return new Complex((re * c.re + im * c.im) / d, (im * c.re - re * c.im) / d);
+        }
+
+        double abs() {
+            return Math.sqrt(re * re + im * im);
+        }
+    }
+
+    static double[] parseEquation(String eq) {
+        eq = eq.replace(" ", "").replace("=0", "").toUpperCase();
+        Map<Integer, Double> map = new HashMap<>();
+
+        Matcher m = Pattern.compile("([+-]?\\d*)D\\^?(\\d*)").matcher(eq);
+        while (m.find()) {
+            String coefStr = m.group(1);
+            String powStr = m.group(2);
+
+            double coef = 1.0;
+            if (!coefStr.isEmpty()) {
+                if (coefStr.equals("+")) coef = 1;
+                else if (coefStr.equals("-")) coef = -1;
+                else coef = Double.parseDouble(coefStr);
+            }
+
+            int power = powStr.isEmpty() ? 1 : Integer.parseInt(powStr);
+            map.put(power, map.getOrDefault(power, 0.0) + coef);
+        }
+
+        Matcher constMatcher = Pattern.compile("([+-]?\\d+)(?!.*D)").matcher(eq);
+        if (constMatcher.find()) {
+            map.put(0, map.getOrDefault(0, 0.0) + Double.parseDouble(constMatcher.group(1)));
+        }
+
+        if (map.isEmpty()) return new double[]{0};
+
+        int maxDegree = Collections.max(map.keySet());
+        double[] coeffs = new double[maxDegree + 1];
+        for (int i = 0; i <= maxDegree; i++) {
+            coeffs[i] = map.getOrDefault(maxDegree - i, 0.0);
+        }
+        return coeffs;
+    }
+
+    static Complex eval(Complex x, double[] c) {
+        Complex res = new Complex(c[0], 0);
+        for (int i = 1; i < c.length; i++) {
+            res = res.mul(x).add(new Complex(c[i], 0));
+        }
+        return res;
+    }
+
+    static Complex[] findRoots(double[] c) {
+        int n = c.length - 1;
+        if (n == 0) return new Complex[0];
+
+        Complex[] r = new Complex[n];
+        for (int i = 0; i < n; i++) {
+            double angle = 2 * Math.PI * i / n;
+            r[i] = new Complex(Math.cos(angle), Math.sin(angle));
+        }
+
+        for (int it = 0; it < 800; it++) {
+            for (int i = 0; i < n; i++) {
+                Complex num = eval(r[i], c);
+                Complex den = new Complex(1, 0);
+                for (int j = 0; j < n; j++) {
+                    if (i != j) {
+                        den = den.mul(r[i].sub(r[j]));
+                    }
+                }
+                if (den.abs() < 1e-12) continue;
+                r[i] = r[i].sub(num.div(den));
+            }
+        }
+        return r;
+    }
+
+    static String generalSolution(Complex[] roots) {
+        StringBuilder sb = new StringBuilder("y = ");
+        int i = 0;
+        while (i < roots.length) {
+            Complex r = roots[i];
+            if (Math.abs(r.im) < 1e-5) {
+                sb.append("C").append(i + 1)
+                  .append(" * e^(").append(String.format("%.4f", r.re)).append("x) + ");
+            } else if (r.im > 0) {
+                sb.append("e^(").append(String.format("%.4f", r.re)).append("x) * [C")
+                  .append(i + 1).append(" * cos(").append(String.format("%.4f", r.im))
+                  .append("x) + C").append(i + 2).append(" * sin(")
+                  .append(String.format("%.4f", r.im)).append("x)] + ");
+                i++;
+            }
+            i++;
+        }
+        String result = sb.toString().replaceAll(" \\+ $", "");
+        return result.isEmpty() ? "y = 0" : result;
+    }
+
+    public static void main(String[] args) {
+        Scanner sc = new Scanner(System.in);
+
+        System.out.println("=== Differential Equation Solver ===\n");
+        System.out.println("Enter characteristic equation (e.g. D^3 + 2D + 5 = 0):");
+        String eq = sc.nextLine();
+
+        try {
+            double[] coeffs = parseEquation(eq);
+            System.out.println("\nParsed coefficients: " + Arrays.toString(coeffs));
+
+            Complex[] roots = findRoots(coeffs);
+
+            System.out.println("\nRoots:");
+            for (Complex r : roots) {
+                System.out.printf("%.5f + %.5fi\n", r.re, r.im);
+            }
+
+            System.out.println("\nGeneral Solution:");
+            System.out.println(generalSolution(roots));
+
+        } catch (Exception e) {
+            System.out.println("Error occurred: " + e.getMessage());
+        }
+    }
+}
